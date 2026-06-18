@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f0f1a">
+<title>Niveau à bulle</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --border: rgba(255,255,255,0.12);
+    --text: #ffffff;
+    --muted: rgba(255,255,255,0.45);
+    --green: #22c55e;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --accent: #6366f1;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 16px 24px;
+  }
+
+  .top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .app-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .sensor-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 6px var(--red);
+    transition: background 0.4s, box-shadow 0.4s;
+  }
+  .sensor-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  .angle-section { text-align: center; }
+
+  .angle-value {
+    font-size: clamp(52px, 14vw, 80px);
+    font-weight: 200;
+    letter-spacing: -2px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s;
+  }
+
+  .angle-unit {
+    font-size: clamp(22px, 5vw, 32px);
+    font-weight: 200;
+    color: var(--muted);
+  }
+
+  .status-label {
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    transition: color 0.3s;
+    height: 20px;
+  }
+
+  .modes {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .mode-btn {
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mode-btn.active {
+    background: var(--accent);
+    color: white;
+    box-shadow: 0 2px 12px rgba(99,102,241,0.4);
+  }
+
+  .tube-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    width: 100%;
+  }
+
+  .tube {
+    position: relative;
+    background: rgba(255,255,255,0.04);
+    border: 2px solid var(--border);
+    overflow: hidden;
+    transition: border-radius 0.3s;
+  }
+
+  .ticks { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .bubble {
+    position: absolute;
+    border-radius: 50%;
+    transition: left 0.08s ease-out, top 0.08s ease-out, background 0.3s, box-shadow 0.3s;
+  }
+
+  .bubble.ok {
+    background: radial-gradient(circle at 36% 32%, #86efac, #16a34a);
+    box-shadow: 0 0 18px rgba(34,197,94,0.5), inset 0 1px 4px rgba(255,255,255,0.4);
+  }
+  .bubble.warn {
+    background: radial-gradient(circle at 36% 32%, #fde047, #ca8a04);
+    box-shadow: 0 0 18px rgba(234,179,8,0.45), inset 0 1px 4px rgba(255,255,255,0.3);
+  }
+  .bubble.bad {
+    background: radial-gradient(circle at 36% 32%, #fca5a5, #b91c1c);
+    box-shadow: 0 0 18px rgba(239,68,68,0.4), inset 0 1px 4px rgba(255,255,255,0.2);
+  }
+
+  .calib-btn {
+    padding: 12px 36px;
+    border-radius: 30px;
+    border: 1.5px solid var(--border);
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+    letter-spacing: 0.3px;
+  }
+  .calib-btn:active { transform: scale(0.96); background: rgba(255,255,255,0.12); }
+
+  .demo-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .demo-btn {
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.05);
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .demo-btn:active { background: rgba(255,255,255,0.12); color: white; }
+
+  .footer-note {
+    font-size: 11px;
+    color: rgba(255,255,255,0.2);
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="top">
+    <span class="app-title">Niveau à bulle</span>
+    <div class="sensor-dot" id="dot"></div>
+  </div>
+
+  <div class="angle-section">
+    <div class="angle-value" id="angleval">0.0<span class="angle-unit">°</span></div>
+    <div class="status-label" id="statuslbl">Parfaitement de niveau</div>
+  </div>
+
+  <div class="modes">
+    <button class="mode-btn active" id="btn0" onclick="setMode(0)">↔ Horiz.</button>
+    <button class="mode-btn"       id="btn1" onclick="setMode(1)">↕ Vertical</button>
+    <button class="mode-btn"       id="btn2" onclick="setMode(2)">↩ Plafond</button>
+    <button class="mode-btn"       id="btn3" onclick="setMode(3)">⊕ 2D</button>
+  </div>
+
+  <div class="tube-wrap">
+    <div class="tube" id="tube">
+      <svg class="ticks" id="ticks"></svg>
+      <div class="bubble ok" id="bubble"></div>
+    </div>
+  </div>
+
+  <button class="calib-btn" id="calibbtn" onclick="calibrate()">⊙ Recalibrer</button>
+
+  <div class="demo-bar" id="demobar">
+    <button class="demo-btn" onclick="demo(-15)">−15°</button>
+    <button class="demo-btn" onclick="demo(-5)">−5°</button>
+    <button class="demo-btn" onclick="demo(0)">Plat</button>
+    <button class="demo-btn" onclick="demo(5)">+5°</button>
+    <button class="demo-btn" onclick="demo(15)">+15°</button>
+  </div>
+
+  <div class="footer-note" id="footnote">
+    Simulation active — le vrai capteur s'active automatiquement sur Android<br>
+    Sur iPhone : appuyer sur "Recalibrer" pour autoriser le capteur
+  </div>
+
+</div>
+<script>
+var mode = 0;
+var sensorActive = false;
+var rawGamma = 0, rawBeta = 0;
+var offGamma = 0, offBeta = 0;
+var simX = 0, simY = 0;
+
+function tubeW_H() { return Math.min(window.innerWidth * 0.85, 340); }
+var TUBE_H_H = 64;
+var TUBE_W_V = 64;
+function tubeH_V() { return Math.min(window.innerWidth * 0.55, 320); }
+function tubeD_2D() { return Math.min(window.innerWidth * 0.75, 280); }
+var BUB_HV = 52, BUB_2D = 44;
+
+function buildMode() {
+  var tube = document.getElementById('tube');
+  var bubble = document.getElementById('bubble');
+  var ticks = document.getElementById('ticks');
+  tube.style.cssText = '';
+  bubble.style.cssText = '';
+  bubble.className = 'bubble ok';
+
+  if (mode === 0 || mode === 2) {
+    var W = tubeW_H();
+    tube.style.width = W + 'px';
+    tube.style.height = TUBE_H_H + 'px';
+    tube.style.borderRadius = '32px';
+    tube.style.transform = (mode === 2) ? 'rotate(180deg)' : '';
+    bubble.style.width = BUB_HV + 'px';
+    bubble.style.height = BUB_HV + 'px';
+    ticks.setAttribute('viewBox', '0 0 ' + W + ' ' + TUBE_H_H);
+    var cx = W/2, cy = TUBE_H_H/2;
+    ticks.innerHTML =
+      '<line x1="'+cx+'" y1="'+(cy*0.25)+'" x2="'+cx+'" y2="'+(cy*1.75)+'" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>' +
+      '<line x1="'+(cx-50)+'" y1="'+(cy*0.45)+'" x2="'+(cx-50)+'" y2="'+(cy*1.55)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>' +
+      '<line x1="'+(cx+50)+'" y1="'+(cy*0.45)+'" x2="'+(cx+50)+'" y2="'+(cy*1.55)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>' +
+      '<line x1="'+(cx-100)+'" y1="'+(cy*0.6)+'" x2="'+(cx-100)+'" y2="'+(cy*1.4)+'" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>' +
+      '<line x1="'+(cx+100)+'" y1="'+(cy*0.6)+'" x2="'+(cx+100)+'" y2="'+(cy*1.4)+'" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>';
+  } else if (mode === 1) {
+    var H = tubeH_V();
+    tube.style.width = TUBE_W_V + 'px';
+    tube.style.height = H + 'px';
+    tube.style.borderRadius = '32px';
+    bubble.style.width = BUB_HV + 'px';
+    bubble.style.height = BUB_HV + 'px';
+    ticks.setAttribute('viewBox', '0 0 ' + TUBE_W_V + ' ' + H);
+    var cx2 = TUBE_W_V/2, cy2 = H/2;
+    ticks.innerHTML =
+      '<line x1="'+(cx2*0.25)+'" y1="'+cy2+'" x2="'+(cx2*1.75)+'" y2="'+cy2+'" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>' +
+      '<line x1="'+(cx2*0.35)+'" y1="'+(cy2-50)+'" x2="'+(cx2*1.65)+'" y2="'+(cy2-50)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>' +
+      '<line x1="'+(cx2*0.35)+'" y1="'+(cy2+50)+'" x2="'+(cx2*1.65)+'" y2="'+(cy2+50)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>';
+  } else {
+    var D = tubeD_2D();
+    tube.style.width = D + 'px';
+    tube.style.height = D + 'px';
+    tube.style.borderRadius = '50%';
+    bubble.style.width = BUB_2D + 'px';
+    bubble.style.height = BUB_2D + 'px';
+    var c = D/2;
+    ticks.setAttribute('viewBox', '0 0 ' + D + ' ' + D);
+    ticks.innerHTML =
+      '<circle cx="'+c+'" cy="'+c+'" r="'+(D*0.15)+'" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1" stroke-dasharray="4 4"/>' +
+      '<circle cx="'+c+'" cy="'+c+'" r="'+(D*0.28)+'" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="1" stroke-dasharray="2 6"/>' +
+      '<line x1="'+(c*0.3)+'" y1="'+c+'" x2="'+(c*1.7)+'" y2="'+c+'" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>' +
+      '<line x1="'+c+'" y1="'+(c*0.3)+'" x2="'+c+'" y2="'+(c*1.7)+'" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>' +
+      '<circle cx="'+c+'" cy="'+c+'" r="4" fill="rgba(255,255,255,0.35)"/>';
+  }
+}
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+function setBubbleState(bubble, angle) {
+  bubble.classList.remove('ok','warn','bad');
+  if (angle < 0.5) bubble.classList.add('ok');
+  else if (angle < 3) bubble.classList.add('warn');
+  else bubble.classList.add('bad');
+}
+
+function update() {
+  var ax = sensorActive ? (rawGamma - offGamma) : simX;
+  var ay = sensorActive ? (rawBeta  - offBeta)  : simY;
+  var bubble = document.getElementById('bubble');
+  var angleEl = document.getElementById('angleval');
+  var statusEl = document.getElementById('statuslbl');
+  var SCALE = 5.5;
+  var displayAngle;
+
+  if (mode === 0 || mode === 2) {
+    displayAngle = Math.abs(ax);
+    var W = tubeW_H();
+    var travel = W/2 - BUB_HV/2 - 8;
+    var px = clamp(ax * SCALE, -travel, travel);
+    bubble.style.left = (W/2 + px - BUB_HV/2) + 'px';
+    bubble.style.top  = (TUBE_H_H/2 - BUB_HV/2) + 'px';
+  } else if (mode === 1) {
+    displayAngle = Math.abs(ay);
+    var H = tubeH_V();
+    var travelV = H/2 - BUB_HV/2 - 8;
+    var py = clamp(ay * SCALE, -travelV, travelV);
+    bubble.style.top  = (H/2 + py - BUB_HV/2) + 'px';
+    bubble.style.left = (TUBE_W_V/2 - BUB_HV/2) + 'px';
+  } else {
+    displayAngle = Math.sqrt(ax*ax + ay*ay);
+    var D = tubeD_2D();
+    var maxR = D/2 - BUB_2D/2 - 8;
+    var px2 = clamp(ax * SCALE, -maxR, maxR);
+    var py2 = clamp(ay * SCALE, -maxR, maxR);
+    bubble.style.left = (D/2 + px2 - BUB_2D/2) + 'px';
+    bubble.style.top  = (D/2 + py2 - BUB_2D/2) + 'px';
+  }
+
+  angleEl.innerHTML = displayAngle.toFixed(1) + '<span class="angle-unit">°</span>';
+  setBubbleState(bubble, displayAngle);
+
+  if (displayAngle < 0.5) {
+    statusEl.textContent = '✓ Parfaitement de niveau';
+    statusEl.style.color = '#22c55e';
+    angleEl.style.color  = '#ffffff';
+  } else if (displayAngle < 3) {
+    statusEl.textContent = 'Légèrement incliné';
+    statusEl.style.color = '#eab308';
+    angleEl.style.color  = '#eab308';
+  } else {
+    statusEl.textContent = 'Très incliné';
+    statusEl.style.color = '#ef4444';
+    angleEl.style.color  = '#ef4444';
+  }
+}
+
+function setMode(m) {
+  mode = m;
+  for (var i=0;i<4;i++) document.getElementById('btn'+i).classList.toggle('active', i===m);
+  buildMode();
+  update();
+}
+
+function calibrate() {
+  if (sensorActive) { offGamma = rawGamma; offBeta = rawBeta; }
+  else { simX = 0; simY = 0; }
+  var btn = document.getElementById('calibbtn');
+  btn.textContent = '✓ Calibré !';
+  setTimeout(function(){ btn.textContent = '⊙ Recalibrer'; }, 1600);
+  update();
+}
+
+function demo(v) { simX = v; simY = v * 0.4; update(); }
+
+function startSensor() {
+  window.addEventListener('deviceorientation', function(e) {
+    if (e.gamma !== null && e.beta !== null) {
+      if (!sensorActive) {
+        sensorActive = true;
+        document.getElementById('dot').classList.add('on');
+        document.getElementById('demobar').classList.add('hidden');
+        document.getElementById('footnote').textContent = '✓ Capteur gyroscope actif';
+      }
+      rawGamma = e.gamma;
+      rawBeta  = e.beta;
+      update();
+    }
+  });
+}
+
+if (typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission === 'function') {
+  document.getElementById('calibbtn').addEventListener('click', function handler() {
+    DeviceOrientationEvent.requestPermission().then(function(state) {
+      if (state === 'granted') startSensor();
+    }).catch(console.error);
+    document.getElementById('calibbtn').removeEventListener('click', handler);
+  }, { once: true });
+} else {
+  startSensor();
+}
+
+window.addEventListener('resize', function() { buildMode(); update(); });
+buildMode();
+setInterval(update, 80);
+</script>
+</body>
+</html>
